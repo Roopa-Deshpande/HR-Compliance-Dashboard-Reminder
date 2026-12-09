@@ -874,8 +874,7 @@ function renderLicenses() {
       if (expired) { expiryHtml = fmtShort(lic.expiry); expiryClass = 'danger'; }
       else if (expiringSoon) { expiryHtml = `${fmtShort(lic.expiry)} (${daysToExpiry}d left)`; expiryClass = 'warn'; }
       else { expiryHtml = fmtShort(lic.expiry); expiryClass = 'ok'; }
-    } else if (['EPFO','ESIC'].includes(lic.type)) { expiryHtml = 'Permanent'; expiryClass = 'ok'; }
-    else if (lic.type === 'PT') { expiryHtml = 'Renew Annually'; expiryClass = ''; }
+    } else if (['EPFO','ESIC','PT'].includes(lic.type)) { expiryHtml = 'Permanent'; expiryClass = 'ok'; }
     if (inactive) expiryClass = '';
 
     const empBarHtml = caps.map(c => capacityHtml(c)).join('');
