@@ -645,6 +645,105 @@ document.getElementById('lf-loc')?.addEventListener('change', () => {
 });
 
 // ═══════════════════════════════════════════
+// LICENCE TYPES — the built-in types from the dropdown in index.html, plus
+// any added with "＋ Add new license type…" in the licence form. A type is
+// simply the value stored on the licences that use it, so there's no
+// separate list to maintain: a new type appears in the dropdown, gets its
+// own filter button and badge colour, and follows every licence rule
+// (expiry alerts, headcount-limit alerts, Active/Inactive, documents,
+// location) automatically — and a mistyped one disappears as soon as the
+// licence using it is corrected. (Male/Female headcount is S&E-only.)
+// ═══════════════════════════════════════════
+const NEW_TYPE_VALUE = '__newtype__';
+const LIC_TYPE_LABEL = { SE:'Shops & Establishment', EPFO:'EPFO / PF', ESIC:'ESIC', PT:'Prof. Tax (EC/RC)', Factory:'Factory License', CLRA:'CLRA', ISMW:'ISMW' };
+const LIC_TYPE_BADGE = { SE:'lt-se', EPFO:'lt-epf', ESIC:'lt-esic', PT:'lt-pt', Factory:'lt-factory', CLRA:'lt-clra', ISMW:'lt-clra' };
+const STATIC_TYPE_CHIPS = ['SE', 'EPFO', 'ESIC', 'PT', 'Factory', 'CLRA']; // chips already in index.html
+const CUSTOM_BADGES = ['lt-c0', 'lt-c1', 'lt-c2', 'lt-c3', 'lt-c4', 'lt-c5'];
+// The static dropdown options, captured once before anything rewrites them.
+const licTypeBase = (() => {
+  const sel = document.getElementById('lf-type');
+  return sel ? Array.from(sel.options).map(o => ({ value: o.value, label: o.textContent })) : [];
+})();
+function cleanTypeName(s) { return cleanLoc(s).slice(0, 40); }
+function licTypeLabel(t) { return LIC_TYPE_LABEL[t] || t; }
+// Built-in types keep their colours; each added type gets one of six extra
+// colours, picked from its name so it's the same everywhere and every time.
+function licTypeBadgeClass(t) {
+  if (LIC_TYPE_BADGE[t]) return LIC_TYPE_BADGE[t];
+  let h = 0;
+  for (const ch of normLoc(t)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CUSTOM_BADGES[h % CUSTOM_BADGES.length];
+}
+// Types in use by existing licences that aren't one of the built-ins.
+function customLicenseTypes() {
+  const known = new Set(licTypeBase.flatMap(o => [normLoc(o.value), normLoc(o.label)]));
+  const found = new Map();
+  licenses.forEach(l => {
+    const t = cleanTypeName(l.type), k = normLoc(t);
+    if (t && !known.has(k) && !found.has(k)) found.set(k, t);
+  });
+  return Array.from(found.values()).sort((a, b) => a.localeCompare(b));
+}
+function populateLicTypeSelect() {
+  const sel = document.getElementById('lf-type');
+  if (!sel || !licTypeBase.length) return;
+  const keep = sel.value;
+  sel.innerHTML = '';
+  licTypeBase.forEach(o => sel.add(new Option(o.label, o.value)));
+  customLicenseTypes().forEach(t => sel.add(new Option(t, t)));
+  sel.add(new Option('＋ Add new license type…', NEW_TYPE_VALUE));
+  if (keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep;
+}
+// The existing type a typed name matches (any capitalisation, built-in value
+// or label), or null if it's genuinely new.
+function resolveLicenseType(name) {
+  const want = normLoc(name);
+  const hit = licTypeBase.find(o => normLoc(o.value) === want || normLoc(o.label) === want);
+  if (hit) return hit.value;
+  return customLicenseTypes().find(t => normLoc(t) === want) || null;
+}
+function syncNewTypeInput() {
+  const sel = document.getElementById('lf-type'), inp = document.getElementById('lf-type-new');
+  if (!sel || !inp) return false;
+  const on = sel.value === NEW_TYPE_VALUE;
+  inp.style.display = on ? '' : 'none';
+  if (!on) inp.value = '';
+  return on;
+}
+document.getElementById('lf-type')?.addEventListener('change', () => {
+  if (syncNewTypeInput()) document.getElementById('lf-type-new').focus();
+});
+// Filter buttons for types that don't already have one in index.html
+// (added types, plus ISMW which never had one). Rebuilt on every render so
+// they appear and disappear with the licences themselves.
+function buildLicTypeChips() {
+  const row = document.querySelector('#panel-licenses .filter-row');
+  if (!row) return;
+  row.querySelectorAll('.lic-type-chip').forEach(b => b.remove());
+  const staticKeys = STATIC_TYPE_CHIPS.map(normLoc);
+  const byKey = new Map();
+  licenses.forEach(l => {
+    const t = cleanTypeName(l.type), k = normLoc(t);
+    if (t && !staticKeys.includes(k) && !byKey.has(k)) byKey.set(k, t);
+  });
+  const used = Array.from(byKey.values()).sort((a, b) => licTypeLabel(a).localeCompare(licTypeLabel(b)));
+  const activeKey = normLoc(activeLicFilter);
+  if (activeLicFilter !== 'all' && !staticKeys.includes(activeKey) && !byKey.has(activeKey)) {
+    activeLicFilter = 'all';
+    row.querySelectorAll('.filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+  }
+  const before = document.getElementById('sort-licenses');
+  used.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'filter-btn lic-type-chip' + (normLoc(t) === activeKey ? ' active' : '');
+    b.textContent = licTypeLabel(t);
+    b.addEventListener('click', () => filterLic(t, b));
+    row.insertBefore(b, before);
+  });
+}
+
+// ═══════════════════════════════════════════
 // LICENSES
 // ═══════════════════════════════════════════
 export function filterLic(type, btn) {
@@ -726,13 +825,11 @@ function buildLicStatusFilter() {
 
 function renderLicenses() {
   const today = new Date(); today.setHours(0,0,0,0);
-  const typeMap = { SE:'lt-se', EPFO:'lt-epf', ESIC:'lt-esic', PT:'lt-pt', Factory:'lt-factory', CLRA:'lt-clra', ISMW:'lt-clra' };
-  const typeLbl = { SE:'Shops & Establishment', EPFO:'EPFO / PF', ESIC:'ESIC', PT:'Prof. Tax (EC/RC)', Factory:'Factory License', CLRA:'CLRA', ISMW:'ISMW' };
-
+  buildLicTypeChips();
   buildLicLocFilter();
   buildLicStatusFilter();
   const filtered = licenses
-    .filter(l => activeLicFilter === 'all' || l.type === activeLicFilter)
+    .filter(l => activeLicFilter === 'all' || normLoc(l.type) === normLoc(activeLicFilter))
     .filter(l => activeLicLocFilter === 'all' || cleanLoc(l.loc) === activeLicLocFilter)
     .filter(l => activeLicStatusFilter === 'all' || (l.status === 'Inactive' ? 'Inactive' : 'Active') === activeLicStatusFilter);
   const sorted = applySortMode(filtered, 'licenses', 'expiry');
@@ -799,7 +896,7 @@ function renderLicenses() {
             <div><div class="license-card-title">${esc(lic.company)}</div><div class="license-card-company">📍 ${esc(lic.loc)}</div><div style="margin-top:5px"><span class="lic-status ${inactive ? 'inactive' : 'active'}">${inactive ? 'Inactive' : 'Active'}</span>${docsFlag}</div></div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-            <span class="license-type-badge ${typeMap[lic.type]||'lt-se'}">${typeLbl[lic.type]||lic.type}</span>
+            <span class="license-type-badge ${licTypeBadgeClass(lic.type)}">${esc(licTypeLabel(lic.type))}</span>
             <div style="display:flex;gap:2px">${editBtnHtml(lic.id,'license')}${delBtnHtml(lic.id,'license', lic.company)}</div>
           </div>
         </div>
@@ -1117,7 +1214,9 @@ export function openAddLicModal() {
   const saveBtn = document.getElementById('addLicModalSaveBtn');
   if (saveBtn) saveBtn.textContent = 'Save License';
   ['lf-company','lf-expiry','lf-limit','lf-current','lf-remarks', ...GENDER_IDS].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  populateLicTypeSelect();
   const type = document.getElementById('lf-type'); if (type) type.selectedIndex = 0;
+  syncNewTypeInput();
   syncGenderBlock();
   populateLocationSelect('lf-loc', { withLicenseLocs: true, allowNew: true });
   const loc = document.getElementById('lf-loc'); if (loc) loc.selectedIndex = 0;
@@ -1136,7 +1235,8 @@ export function openEditLicModal(id) {
   if (saveBtn) saveBtn.textContent = 'Save Changes';
   const setVal = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v ?? ''; };
   populateLocationSelect('lf-loc', { withLicenseLocs: true, allowNew: true });
-  setVal('lf-company', lic.company); setVal('lf-type', lic.type); setVal('lf-loc', lic.loc);
+  populateLicTypeSelect();
+  setVal('lf-company', lic.company); setVal('lf-type', resolveLicenseType(lic.type) || lic.type); setVal('lf-loc', lic.loc);
   syncNewLocInput();
   setVal('lf-expiry', toInputDateStr(lic.expiry)); setVal('lf-limit', lic.limit); setVal('lf-current', lic.current);
   setVal('lf-limit-male', lic.limitMale); setVal('lf-limit-female', lic.limitFemale);
@@ -1227,7 +1327,13 @@ export async function saveNewLicense() {
   const company = document.getElementById('lf-company').value.trim();
   if (!company) { alert('Company name required.'); return; }
   const expiryVal = document.getElementById('lf-expiry').value;
-  const licType = document.getElementById('lf-type').value;
+  let licType = document.getElementById('lf-type').value;
+  if (licType === NEW_TYPE_VALUE) {
+    const typed = cleanTypeName(document.getElementById('lf-type-new').value);
+    if (!typed) { alert('Please enter the new license type name.'); return; }
+    // Reuses an existing type if the name matches one (any capitalisation).
+    licType = resolveLicenseType(typed) || typed;
+  }
   // Headcounts. For S&E, a Male/Female split (when given) makes Total the
   // sum; both halves of a pair must be entered together so the Total can't
   // silently omit one of them. Checked before anything is saved.
@@ -1271,7 +1377,7 @@ export async function saveNewLicense() {
       await addRecord('license', fields, company);
     }
     closeModal('addLicModal');
-    ['lf-company','lf-expiry','lf-limit','lf-current','lf-remarks','lf-loc-new', ...GENDER_IDS].forEach(id => document.getElementById(id).value = '');
+    ['lf-company','lf-expiry','lf-limit','lf-current','lf-remarks','lf-loc-new','lf-type-new', ...GENDER_IDS].forEach(id => document.getElementById(id).value = '');
     syncNewLocInput();
     syncGenderBlock();
   } catch (e) { alert('Could not save: ' + e.message); }

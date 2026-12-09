@@ -409,6 +409,13 @@ tr.drag-over-row { box-shadow: inset 0 2px 0 var(--navy-vivid); }
 .lt-pt     { background: var(--pt-bg); color: var(--pt-color); }
 .lt-factory{ background: var(--lwf-bg); color: #A34B0C; }
 .lt-clra   { background: var(--clra-bg); color: var(--clra-color); }
+/* Licence types added by users: six extra colours, picked per type name (see licTypeBadgeClass) */
+.lt-c0 { background: var(--bonus-bg); color: #0089A3; }
+.lt-c1 { background: #E6E9F4; color: #4A5578; }
+.lt-c2 { background: #E8E6FF; color: #3E2FBF; }
+.lt-c3 { background: #F0F7D9; color: #5A7A00; }
+.lt-c4 { background: #F3E9E0; color: #8A5A2B; }
+.lt-c5 { background: #FFE9E3; color: #C2410C; }
 .license-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .license-meta-item .lm-label { font-size: 10px; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.4px; }
 .license-meta-item .lm-val { font-size: 13px; font-weight: 700; color: var(--navy); margin-top: 1px; }
